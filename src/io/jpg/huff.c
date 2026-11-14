@@ -1380,28 +1380,93 @@ seq_list(jctx_t *x, jsblk_t *list) {
   return nb;
 }
 
+/* where an MCU's block goes (seq_range): its IDCT, and its plane's bytes
+   from the MCU row's start (`off`, set each row) and from one MCU to the
+   next (`step`) */
+typedef struct jsdst {
+  jpg_idct_fn     idct;
+  const uint16_t *q;
+  uint8_t        *plane;
+  size_t          stride, off, step;
+} jsdst_t;
+
+/* the slots' places in MCU row `my` */
+IM_INLINE void
+seq_rows(const jsblk_t *list, jsdst_t *to, uint32_t nb, uint32_t my, size_t es) {
+  uint32_t k;
+
+  for (k = 0; k < nb; k++) {
+    to[k].off = ((size_t)(my * list[k].nv + list[k].dy) * to[k].stride + list[k].dx) * list[k].c->ss * es;
+  }
+}
+
+/* the slots' IDCTs and places in MCU row `my`, and the MCUs whole in every
+   slot's blocks transformed: columns a[0] … a[1] - 1, rows a[2] … a[3] - 1 */
+static void
+seq_dst(const jsblk_t *list, jsdst_t *to, uint32_t nb, uint32_t w, uint32_t my, size_t es, uint32_t a[4]) {
+  uint32_t k;
+
+  a[0] = 0u, a[1] = w, a[2] = 0u, a[3] = UINT32_MAX;
+  for (k = 0; k < nb; k++) {
+    const jsblk_t *s = &list[k];
+    const jcomp_t *c = s->c;
+    uint32_t       lo, hi;
+
+    to[k].idct   = c->idct;
+    to[k].q      = c->q;
+    to[k].plane  = (uint8_t *)c->plane;
+    to[k].stride = c->stride;
+    to[k].step   = (size_t)s->nh * c->ss * es;
+    lo = c->rbx0 > s->dx ? (c->rbx0 - s->dx + s->nh - 1u) / s->nh : 0u;
+    hi = c->rbx1 > s->dx ? (c->rbx1 - s->dx + s->nh - 1u) / s->nh : 0u;
+    a[0] = lo > a[0] ? lo : a[0];
+    a[1] = hi < a[1] ? hi : a[1];
+    lo = c->rby0 > s->dy ? (c->rby0 - s->dy + s->nv - 1u) / s->nv : 0u;
+    hi = c->rby1 > s->dy ? (c->rby1 - s->dy + s->nv - 1u) / s->nv : 0u;
+    a[2] = lo > a[2] ? lo : a[2];
+    a[3] = hi < a[3] ? hi : a[3];
+  }
+  seq_rows(list, to, nb, my, es);
+}
+
+/* whether slot `s`'s block of MCU (mx, my) is one transformed (the
+   region's, or inside the image) */
+IM_INLINE bool
+seq_wanted(const jsblk_t *s, uint32_t mx, uint32_t my) {
+  const jcomp_t *c  = s->c;
+  uint32_t       bx = mx * s->nh + s->dx, by = my * s->nv + s->dy;
+
+  return bx >= c->rbx0 && bx < c->rbx1 && by >= c->rby0 && by < c->rby1;
+}
+
 /* blocks b0 … b1 - 1 (MCUs × their blocks, `w` MCUs a row) from where the
    reader is: decoded (zeros once data ran out, as an MCU's end finds) and
-   put in their planes. Each goes to its plane a block late: the IDCT's
-   vector loads of a block just written by 16-bit stores wait for every
-   one of them to reach the cache, a block later they have */
+   put in their planes, each a block late: its IDCT then runs beside the
+   next block's decoding (the core's vector units and its integer ones at
+   once), and its vector loads find the 16-bit stores that wrote it in
+   the cache (just after, they wait for every one). An MCU whole in the
+   blocks transformed (the most) goes without a test a block, each block's
+   place moved by a step */
 static void
 seq_range(jctx_t *x, const jsblk_t *list, uint32_t nb, uint32_t w, uint32_t b0, uint32_t b1) {
   IM_ALIGN(16) int16_t blks[2][64];
-  jpg_t   *j  = x->j;
-  jbits_t  bs = x->r.b; /* here, so the compiler keeps it in registers */
-  uint32_t m = b0 / nb, slot = b0 % nb, mx = m % w, my = m / w, b, cur = 0u;
-  uint32_t vdiv = j->nscomp == 1u ? j->comp[j->scomp[0]].v : 1u, row = my / vdiv;
-  size_t   es = j->diff ? 4u : j->prec <= 8u ? 1u : 2u;
-  bool     diff = j->diff;
-  jcp_t   *rec = j->rec; /* an index made: each row's places kept */
-  jcomp_t *held = NULL;  /* the block held back: its component, where it goes */
-  uint8_t *held_at = NULL;
+  jsdst_t        to[J_MCU_BLOCKS];
+  jpg_t         *j  = x->j;
+  jbits_t        bs = x->r.b; /* here, so the compiler keeps it in registers */
+  uint32_t       m = b0 / nb, slot = b0 % nb, mx = m % w, my = m / w, b, cur = 0u, a[4];
+  uint32_t       vdiv = j->nscomp == 1u ? j->comp[j->scomp[0]].v : 1u, row = my / vdiv;
+  size_t         es = j->diff ? 4u : j->prec <= 8u ? 1u : 2u;
+  bool           diff = j->diff, inrow, in;
+  jcp_t         *rec = j->rec; /* an index made: each row's places kept */
+  const jsdst_t *held = NULL;  /* the block held back: where it goes */
+  uint8_t       *at = NULL;
+
+  seq_dst(list, to, nb, w, my, es, a);
+  inrow = my >= a[2] && my < a[3];
+  in    = inrow && mx >= a[0] && mx < a[1];
 
   for (b = b0; b < b1; b++) {
     const jsblk_t *s = &list[slot];
-    jcomp_t       *c = s->c;
-    uint32_t       bx = mx * s->nh + s->dx, by = my * s->nv + s->dy;
     int16_t       *blk = blks[cur];
 
     memset(blk, 0, sizeof(blks[0]));
@@ -1424,11 +1489,11 @@ seq_range(jctx_t *x, const jsblk_t *list, uint32_t nb, uint32_t w, uint32_t b0, 
       if (diff) *s->pred = 0; /* a differential frame's DC: none predicted */
       block_seq(&bs, s->dc, s->ac, s->pred, blk);
     }
-    if (held) held->idct(blks[cur ^ 1u], held->q, held_at, held->stride);
+    if (held) held->idct(blks[cur ^ 1u], held->q, at, held->stride);
     held = NULL;
-    if (bx >= c->rbx0 && bx < c->rbx1 && by >= c->rby0 && by < c->rby1) {
-      held    = c;
-      held_at = (uint8_t *)c->plane + ((size_t)by * c->stride + bx) * c->ss * es;
+    if (in || seq_wanted(s, mx, my)) {
+      held = &to[slot];
+      at   = held->plane + held->off + mx * held->step;
     }
     cur ^= 1u;
     if (++slot == nb) {
@@ -1438,12 +1503,15 @@ seq_range(jctx_t *x, const jsblk_t *list, uint32_t nb, uint32_t w, uint32_t b0, 
         if (rd_past(&x->r)) x->lacking = true;
       }
       if (++mx == w) {
-        mx  = 0u;
-        row = ++my / vdiv;
+        mx    = 0u;
+        row   = ++my / vdiv;
+        inrow = my >= a[2] && my < a[3];
+        seq_rows(list, to, nb, my, es);
       }
+      in = inrow && mx >= a[0] && mx < a[1];
     }
   }
-  if (held) held->idct(blks[cur ^ 1u], held->q, held_at, held->stride);
+  if (held) held->idct(blks[cur ^ 1u], held->q, at, held->stride);
   x->r.b = bs;
 }
 
@@ -2146,43 +2214,48 @@ spec_pass3(void *arg, uint32_t worker, uint32_t item) {
     /* the kept blocks to the cross: their DCs moved to the true ones, to
        the planes */
     IM_ALIGN(16) int16_t blks[2][64];
+    jsdst_t        to[J_MCU_BLOCKS];
     jpg_t         *j  = sp->j;
-    uint32_t       b, k, upto = ch->xs.blk < end ? ch->xs.blk : end, cur = 0u;
+    uint32_t       b, k, upto = ch->xs.blk < end ? ch->xs.blk : end, cur = 0u, a[4];
     uint32_t       slot = from.blk % nb, m = from.blk / nb, mx = m % sp->w, my = m / sp->w;
     size_t         es = j->prec <= 8u ? 1u : 2u;
     const int16_t *rec = ch->coef;
     uint16_t       off[J_COMPS];
-    jcomp_t       *held = NULL; /* a block late, as seq_range's */
-    uint8_t       *held_at = NULL;
+    bool           inrow, in;
+    const jsdst_t *held = NULL; /* a block late, as seq_range's */
+    uint8_t       *at = NULL;
 
     for (i = 0; i < J_COMPS; i++) off[i] = (uint16_t)((uint32_t)ch->s.dc[i] - (uint32_t)ch->m.dc[i]);
     for (k = 0; k < ch->m.blk; k++) rec += 2u + 2u * (uint16_t)rec[0]; /* to where the paths met */
+    seq_dst(list, to, nb, sp->w, my, es, a);
+    inrow = my >= a[2] && my < a[3];
+    in    = inrow && mx >= a[0] && mx < a[1];
     for (b = from.blk; b < upto; b++) {
-      const jsblk_t *e  = &list[slot];
-      jcomp_t       *c  = e->c;
-      uint32_t       bx = mx * e->nh + e->dx, by = my * e->nv + e->dy, n = (uint16_t)rec[0], q;
+      uint32_t n = (uint16_t)rec[0], q;
 
-      if (bx >= c->rbx0 && bx < c->rbx1 && by >= c->rby0 && by < c->rby1) {
+      if (in || seq_wanted(&list[slot], mx, my)) {
         int16_t *blk = blks[cur];
 
         memset(blk, 0, sizeof(blks[0]));
         blk[0] = (int16_t)(uint16_t)((uint16_t)rec[1] + off[sp->slot_ci[slot]]);
         for (q = 0; q < n; q++) blk[(uint16_t)rec[2u + 2u * q]] = rec[3u + 2u * q];
-        if (held) held->idct(blks[cur ^ 1u], held->q, held_at, held->stride);
-        held    = c;
-        held_at = (uint8_t *)c->plane + ((size_t)by * c->stride + bx) * c->ss * es;
+        if (held) held->idct(blks[cur ^ 1u], held->q, at, held->stride);
+        held = &to[slot];
+        at   = held->plane + held->off + mx * held->step;
         cur ^= 1u;
       }
       rec += 2u + 2u * n;
       if (++slot == nb) {
         slot = 0u;
         if (++mx == sp->w) {
-          mx = 0u;
-          my++;
+          mx    = 0u;
+          inrow = ++my >= a[2] && my < a[3];
+          seq_rows(list, to, nb, my, es);
         }
+        in = inrow && mx >= a[0] && mx < a[1];
       }
     }
-    if (held) held->idct(blks[cur ^ 1u], held->q, held_at, held->stride);
+    if (held) held->idct(blks[cur ^ 1u], held->q, at, held->stride);
     from = ch->xs;
     if (from.blk >= end) return true;
   }
