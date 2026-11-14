@@ -57,6 +57,9 @@
 #  define WIN32_LEAN_AND_MEAN
 #  include <sdkddkver.h> /* as mingw-w64 has it: a case-sensitive file system finds it so, Windows either way */
 #  include <windows.h>
+/* windows.h's old segment words, which name ordinary things here */
+#  undef near
+#  undef far
 
 #endif
 
