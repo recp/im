@@ -3147,11 +3147,13 @@ idwt_row(uint8_t *row, uint8_t *tmp, uint32_t w, uint32_t sw, uint32_t cx, bool 
   {
     uint32_t np = sw < w - sw ? sw : w - sw; /* whole pairs */
 
+    const uint32_t *a = cx ? hh : l, *b = cx ? l : hh; /* the pair's order */
+
     for (; done + 4u <= np; done += 4u) {
       uint32x4x2_t v;
 
-      v.val[cx]      = vld1q_u32(l + done);
-      v.val[1u - cx] = vld1q_u32(hh + done);
+      v.val[0] = vld1q_u32(a + done);
+      v.val[1] = vld1q_u32(b + done);
       vst2q_u32(t + 2u * done, v);
     }
   }
@@ -3351,9 +3353,11 @@ row53_t(int32_t *L, int32_t *H, uint32_t sn, uint32_t dn, uint32_t cas, int32_t 
 /* times [t0, t1), four at a time: the lows' first step L1[t … t + 3], the
    highs' H2[t + cas - 1 …], the lows' last L3[t - 1 …] and the highs'
    H4[t + cas - 2 …], each from the vectors before it and (moved in by
-   one) their last block's */
-static void
-rows97_neon(float *L, float *H, uint32_t cas, float *o, uint32_t t0, uint32_t t1) {
+   one) their last block's. Inlined for each `cas` (rows97_neon): a pair
+   indexed at run time is built on the stack, its two stores read back
+   at once */
+static JPX_INLINE void
+rows97_neon_k(float *L, float *H, uint32_t cas, float *o, uint32_t t0, uint32_t t1) {
   const float32x4_t kl = vdupq_n_f32(KL), kh = vdupq_n_f32(KH), c1 = vdupq_n_f32(-0.443506852f);
   const float32x4_t c2 = vdupq_n_f32(-0.882911075f), c3 = vdupq_n_f32(0.052980118f), c4 = vdupq_n_f32(1.586134342f);
   float32x4_t       l1p = vdupq_n_f32(L[t0 - 1u]), h2p = vdupq_n_f32(H[t0 + cas - 2u]), l3p = vdupq_n_f32(L[t0 - 2u]);
@@ -3382,9 +3386,15 @@ rows97_neon(float *L, float *H, uint32_t cas, float *o, uint32_t t0, uint32_t t1
   if (!cas) o[2u * (t1 - 2u)] = L[t1 - 2u];
 }
 
-/* the 5/3's: the lows L[t …], the highs H[t + cas - 1 …] */
 static void
-rows53_neon(int32_t *L, int32_t *H, uint32_t cas, int32_t *o, uint32_t t0, uint32_t t1) {
+rows97_neon(float *L, float *H, uint32_t cas, float *o, uint32_t t0, uint32_t t1) {
+  if (cas) rows97_neon_k(L, H, 1u, o, t0, t1);
+  else rows97_neon_k(L, H, 0u, o, t0, t1);
+}
+
+/* the 5/3's: the lows L[t …], the highs H[t + cas - 1 …] */
+static JPX_INLINE void
+rows53_neon_k(int32_t *L, int32_t *H, uint32_t cas, int32_t *o, uint32_t t0, uint32_t t1) {
   const int32x4_t two = vdupq_n_s32(2);
   int32x4_t       lp  = vdupq_n_s32(L[t0 - 1u]);
   uint32_t        t;
@@ -3402,6 +3412,12 @@ rows53_neon(int32_t *L, int32_t *H, uint32_t cas, int32_t *o, uint32_t t0, uint3
   }
   L[t1 - 1u] = vgetq_lane_s32(lp, 3);
   if (!cas) o[2u * (t1 - 1u)] = L[t1 - 1u];
+}
+
+static void
+rows53_neon(int32_t *L, int32_t *H, uint32_t cas, int32_t *o, uint32_t t0, uint32_t t1) {
+  if (cas) rows53_neon_k(L, H, 1u, o, t0, t1);
+  else rows53_neon_k(L, H, 0u, o, t0, t1);
 }
 
 /* a row's level whole: lows L (sn), highs H (dn), both there, to `o` */
