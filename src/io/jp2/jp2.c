@@ -305,7 +305,7 @@ enum { X_THREADS = 16 }; /* a decode's, the caller's among them */
    this many bytes of its codestream, an HT one's X_POOL_HT times as many
    (its code-blocks that much faster a byte) */
 #ifndef X_POOL_BYTES
-#  define X_POOL_BYTES (16u << 10)
+#  define X_POOL_BYTES (4u << 10)
 #endif
 #ifndef X_POOL_HT
 #  define X_POOL_HT 8u
