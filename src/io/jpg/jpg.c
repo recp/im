@@ -1021,9 +1021,7 @@ read_sos(jpg_t *j, const uint8_t *s, uint32_t len) {
       for (i = 0; i < n; i++) {
         jcomp_t *c = &j->comp[j->scomp[i]];
 
-        for (k = j->ss < 1u ? j->ss : 1u; k <= (j->se > 9u ? j->se : 9u) && k < 10u; k++) {
-          if (k) c->prev[k] = j->nscans + 1u > 1u ? c->bits[k] : 0;
-        }
+        for (k = 1u; k < 10u; k++) c->prev[k] = j->nscans + 1u > 1u ? c->bits[k] : 0; /* bits[1-9] all */
         for (k = j->ss; k <= j->se; k++) c->bits[k] = (int8_t)j->al;
       }
     } else {
@@ -1051,9 +1049,7 @@ read_sos(jpg_t *j, const uint8_t *s, uint32_t len) {
 
       if (dc && !j->ah && (c->td > 3u || !j->dc[c->td] || !j->dc[c->td]->ok || j->dc[c->td]->maxsym > 15u)) return false;
       if (!dc && (c->ta > 3u || !j->ac[c->ta] || !j->ac[c->ta]->ok)) return false;
-      for (k = j->ss < 1u ? j->ss : 1u; k <= (j->se > 9u ? j->se : 9u) && k < 10u; k++) {
-        if (k) c->prev[k] = j->nscans + 1u > 1u ? c->bits[k] : 0;
-      }
+      for (k = 1u; k < 10u; k++) c->prev[k] = j->nscans + 1u > 1u ? c->bits[k] : 0; /* bits[1-9] all */
       for (k = j->ss; k <= j->se; k++) c->bits[k] = (int8_t)j->al;
     }
   } else {
