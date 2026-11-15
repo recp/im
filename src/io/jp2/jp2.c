@@ -3823,13 +3823,14 @@ compose_run(jpx_t *j, xjob_fn fn, void *ctx, uint32_t pieces, uint32_t h) {
   return pool_run(j, band_job, &b, (h + X_BAND - 1u) / X_BAND);
 }
 
-/* A big image of one tile is made by bands of rows, its samples never all
-   there at once: each component's code-block rows decoded as the rows
-   above them need them, into rings a few code-block rows tall; each
-   level's rows made whole across, then its lifting run down the columns
-   step by step, into the level above's ring (the top level's into its
-   own); those placed into the planes' rings, and the image's rows composed
-   from them. Each sample's arithmetic is the whole tile's */
+/* An image of one tile, a whole one or a big one, is made by bands of
+   rows, its samples never all there at once: each component's code-block
+   rows decoded as the rows above them need them, into rings a few
+   code-block rows tall; each level's rows made whole across, then its
+   lifting run down the columns step by step, into the level above's ring
+   (the top level's into its own); those placed into the planes' rings,
+   and the image's rows composed from them. Each sample's arithmetic is
+   the whole tile's */
 #ifndef X_STRIPE
 #  define X_STRIPE 64u /* the image's rows a band (a test build can lower it) */
 #endif
@@ -6457,15 +6458,17 @@ jpx_decode(const uint8_t *data, size_t len, ImImage *im, const jxopts_t *o) {
       all      += (uint64_t)j->pw[c] * j->ph[c] * sizeof(uint16_t);
       tile     += ((uint64_t)j->tw / j->dx[c] + 1u) * ((uint64_t)j->th / j->dy[c] + 1u) * 4u;
     }
-    /* the planes and a tile's samples: past X_BIG, the image a big one:
-       one of one tile made by bands, its planes rings (stream_open); one of
-       rows of tiles a row of tiles at a time, its planes rings a row of
-       tiles tall; else its planes mapped, given back as composed */
+    /* the planes and a tile's samples: past X_BIG, the image a big one.
+       One of one tile made by bands, its planes rings (stream_open): a big
+       one, and any whole one (its rows kept in the cache: quicker than
+       whole planes at every size); a big one of rows of tiles a row of
+       tiles at a time, its planes rings a row of tiles tall; else a big
+       one's planes mapped, given back as composed */
     j->big  = all + tile >= X_BIG;
-    bands   = j->big && j->ntx == 1u && j->nty == 1u;
+    bands   = j->ntx == 1u && j->nty == 1u && (j->big || !j->region);
     /* a small region of one big tile: its windows alone (tile_window), the
        planes mapped (only the region's pages touched) */
-    if (bands && (j->win = win_small(j) != 0u)) {
+    if (bands && j->big && (j->win = win_small(j) != 0u)) {
       bands = false;
       tile  = win_small(j) * 4u;
     }
