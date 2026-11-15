@@ -327,6 +327,7 @@ typedef struct jpx {
                               outside it not decoded */
   uint32_t  rgx0, rgy0, rgx1, rgy1;
   uint64_t  sbytes;        /* a one-tile image by bands: its rings' bytes */
+  uint32_t  stripe;        /* and the image's rows a band */
   size_t    cs_len;        /* the codestream's bytes */
   uint8_t   prec[X_COMPS], sgnd[X_COMPS], dx[X_COMPS], dy[X_COMPS];
   bool      skip[X_COMPS]; /* not wanted: its code-blocks, wavelet and samples left out */
@@ -3849,6 +3850,10 @@ compose_run(jpx_t *j, xjob_fn fn, void *ctx, uint32_t pieces, uint32_t h) {
 #ifndef X_STRIPE
 #  define X_STRIPE 64u /* the image's rows a band (a test build can lower it) */
 #endif
+/* on threads: more rows a band (a round's items more, its waits fewer),
+   halved while a band of every component's rows passes X_STRIPE_BYTES */
+#define X_STRIPE_MT    (4u * X_STRIPE)
+#define X_STRIPE_BYTES ((uint64_t)32u << 20)
 enum { X_ROUND = 1u << 18 }; /* a level's samples a round at least */
 
 typedef struct xsband { /* a band's code-block rows, decoded in turn */
@@ -5154,7 +5159,7 @@ stream_run(jpx_t *j, xbands_t *b) {
     uint32_t g0 = (uint32_t)ceil_pow2(j->oy0, j->reduce), pre = j->y0 - g0, A0, A1;
 
     for (A0 = 0; A0 < pre; A0 = A1) {
-      A1 = pre - A0 > X_STRIPE ? A0 + X_STRIPE : pre;
+      A1 = pre - A0 > j->stripe ? A0 + j->stripe : pre;
       for (c = 0; c < j->ncomp; c++) {
         int64_t sy = (int64_t)(g0 + A1 - 1u) / j->dy[c] - (int64_t)j->py0[c];
 
@@ -5166,7 +5171,7 @@ stream_run(jpx_t *j, xbands_t *b) {
     }
   }
   for (Y0 = 0; Y0 < h; Y0 = Y1) {
-    Y1 = h - Y0 > X_STRIPE ? Y0 + X_STRIPE : h;
+    Y1 = h - Y0 > j->stripe ? Y0 + j->stripe : h;
     if (st->t) {
       for (c = 0; c < j->ncomp; c++) {
         int64_t sy = (int64_t)(j->y0 + Y1 - 1u) / j->dy[c] - (int64_t)j->py0[c];
@@ -5234,11 +5239,19 @@ stream_open(jpx_t *j) {
 
   if (!(st = calloc(1, sizeof(*st)))) return false;
   j->stream = st;
+  j->stripe = X_STRIPE;
+  if (j->workers) {
+    uint64_t row = 0;
+
+    for (c = 0; c < j->ncomp; c++) row += (uint64_t)j->pw[c] * 4u / j->dy[c];
+    j->stripe = X_STRIPE_MT;
+    while (j->stripe > X_STRIPE && (uint64_t)j->stripe * row > X_STRIPE_BYTES) j->stripe /= 2u;
+  }
   if (!(st->c = calloc(j->ncomp, sizeof(*st->c))) || !tile_open(j, 0u, &st->t, false)) return false;
   t = st->t;
   for (c = 0; c < j->ncomp; c++) {
     xscomp_t *sc   = &st->c[c];
-    uint32_t  rows = X_STRIPE / j->dy[c] + 4u, lead = 0u, cap; /* rows: the top's a band */
+    uint32_t  rows = j->stripe / j->dy[c] + 4u, lead = 0u, cap; /* rows: the top's a band */
     size_t    bytes;
 
     if (t && !j->skip[c]) {
