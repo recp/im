@@ -962,21 +962,21 @@ join_icc(jpg_t *j) {
 }
 
 /* SOS, libjpeg's checks (get_sos, start_pass): the components there and
-   once each, their tables defined, a progression that can be one */
+   once each, their tables defined, a progression that can be one. An id
+   the frame repeats is its first component not yet in the scan, as
+   libjpeg-turbo takes it (1, 2, 3, 1 for CMYK) */
 static bool
 read_sos(jpg_t *j, const uint8_t *s, uint32_t len) {
-  uint32_t n, i, k;
+  uint32_t n, i, k, taken = 0u;
 
   if (!j->frame || len < 1u) return false;
   n = s[0];
   if (len != n * 2u + 4u || n < 1u || n > 4u) return false;
   for (i = 0; i < n; i++) {
-    for (k = 0; k < j->ncomp && j->comp[k].id != s[1u + i * 2u]; k++) {
+    for (k = 0; k < j->ncomp && (j->comp[k].id != s[1u + i * 2u] || (taken >> k & 1u)); k++) {
     }
     if (k == j->ncomp) return false;
-    for (uint32_t p = 0; p < i; p++) {
-      if (j->scomp[p] == k) return false;
-    }
+    taken |= 1u << k;
     j->scomp[i]    = k;
     j->comp[k].td  = s[2u + i * 2u] >> 4;
     j->comp[k].ta  = s[2u + i * 2u] & 15u;

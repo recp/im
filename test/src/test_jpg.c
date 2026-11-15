@@ -143,6 +143,7 @@ TEST_IMPL(jpg_fixtures) {
     { "cmyk.jpg",         CMYK, 8,  CMYKCS, 37,  23,  0x9D19D764u }, /* Adobe's: un-inverted */
     { "ycck.jpg",         CMYK, 8,  CMYKCS, 37,  23,  0x1FEDD2ACu },
     { "cmyk-plain.jpg",   CMYK, 8,  CMYKCS, 37,  23,  0x9EAC2000u },
+    { "dupid.jpg",        CMYK, 8,  CMYKCS, 37,  23,  0x9D19D764u }, /* cmyk.jpg's, ids 1, 2, 3, 1 */
     { "420-cut.jpg",      RGB,  8,  sRGB,   37,  23,  0xE4B5AF76u }, /* the rest grey */
     { "prog-cut.jpg",     RGB,  8,  sRGB,   37,  23,  0x86D88A7Du }, /* smoothed */
     { "threads.jpg",      RGB,  8,  sRGB,   777, 777, 0x6AA49719u }, /* restarts on threads */

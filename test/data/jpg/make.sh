@@ -85,6 +85,19 @@ mv cmyk/cmyk-37x23-444.jpg cmyk.jpg
 mv cmyk/ycck-37x23-420.jpg ycck.jpg
 mv cmyk/cmyk-noadobe-37x23-444.jpg cmyk-plain.jpg
 rm -rf cmyk mkcmyk
+# cmyk.jpg's frame and scan with component ids 1, 2, 3, 1, as some
+# encoders write them (libjpeg-turbo reads the second 1 as the fourth)
+python3 - <<'PY'
+d = bytearray(open('cmyk.jpg', 'rb').read()); i = 2
+while True:
+    m = d[i + 1]; L = d[i + 2] << 8 | d[i + 3]
+    if m == 0xC0: d[i + 4 + 6 + 3 * 3] = d[i + 4 + 6]
+    if m == 0xDA:
+        d[i + 4 + 1 + 2 * 3] = d[i + 4 + 1]
+        break
+    i += 2 + L
+open('dupid.jpg', 'wb').write(d)
+PY
 # lossless with arithmetic coding, which cjpeg can't write: Thomas Richter's
 # libjpeg (github.com/thorfdbg/libjpeg), its `jpeg` tool, with one fix (its
 # Tables::QuantizationTableIndexOf giving 0, or 1 for chroma, where there's
