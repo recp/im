@@ -5201,10 +5201,13 @@ pow2_at_least(uint64_t n) {
 
 static bool
 ring_new(xring_t *r, uint32_t cap, uint32_t w, uint32_t y0) {
+  size_t n;
+
   r->row  = (size_t)w * 4u;
   r->mask = cap - 1u;
   r->y0   = y0;
-  return (r->p = malloc((size_t)cap * r->row ? (size_t)cap * r->row : 1u)) != NULL;
+  n       = (size_t)cap * r->row;
+  return (r->p = malloc(n ? n : 1u)) != NULL;
 }
 
 static void
