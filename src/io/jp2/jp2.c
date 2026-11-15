@@ -2457,8 +2457,14 @@ ht_magsgn(htfw_t *ms, uint32_t qf, uint32_t uq, uint32_t ma, bool first, uint32_
   int32_t  q0 = 0, q1 = 0, q2 = 0, q3 = 0;
 
   if (!rho) {
+    /* no sample significant: zeros in every mode (0 / 2, and 0 · step
+       with the step positive, are all bits clear) */
     e[0] = e[1] = 0u;
-  } else {
+    memset(o0, 0, 2u * sizeof(*o0));
+    memset(o1, 0, 2u * sizeof(*o1));
+    return true;
+  }
+  {
     U  = first ? 1u : (rho & (rho - 1u)) && ma > 2u ? ma - 1u : 1u; /* gamma: more than one significant */
     U += uq;
     if (U > bound || U + p > 31u) return false;
@@ -2671,10 +2677,36 @@ ht_block(const uint16_t (*htv)[8][128], uint8_t *st, const uint8_t *cup, uint32_
        there: top left's, top's, top right's bits), and the most of the
        exponents over it (7.3.7): a loop each, no chain */
     if (qy) {
-      for (x = 0; x < qw; x++) {
+      x = 0;
+      /* eight quads at once, a byte each: only bit 0 of each byte's
+         shifts kept, so no byte's bits reach another's */
+      for (; x + 8u <= qw; x += 8u) {
+        const uint64_t ones = 0x0101010101010101ull;
+        uint64_t       l, m, r, a, b;
+
+        memcpy(&l, rprev + (ptrdiff_t)x - 1, 8u);
+        memcpy(&m, rprev + x, 8u);
+        memcpy(&r, rprev + x + 1u, 8u);
+        a = (l >> 3 | m >> 1) & ones;
+        b = (m >> 3 | r >> 1) & ones;
+        a |= b << 2;
+        memcpy(above + x, &a, 8u);
+      }
+      for (; x < qw; x++) {
         above[x] = (uint8_t)(((rprev[(ptrdiff_t)x - 1] >> 3 | rprev[x] >> 1) & 1u) | ((rprev[x] >> 3 | rprev[x + 1u] >> 1) & 1u) << 2);
       }
-      for (x = 0; x < qw; x++) {
+      x = 0;
+#if X_NEON
+      /* sixteen at once: the row's evens and odds, and each moved by one
+         (the guards two each side: e[-2] read, not used) */
+      for (; x + 16u <= qw; x += 16u) {
+        const uint8_t *e = eprev + 2u * x;
+        uint8x16x2_t   c = vld2q_u8(e), l = vld2q_u8(e - 2), r = vld2q_u8(e + 2);
+
+        vst1q_u8(emax + x, vmaxq_u8(vmaxq_u8(l.val[1], c.val[0]), vmaxq_u8(c.val[1], r.val[0])));
+      }
+#endif
+      for (; x < qw; x++) {
         const uint8_t *e = eprev + 2 * (ptrdiff_t)x; /* e[-1] past the left end: a guard */
         uint32_t       a = e[-1] > e[0] ? e[-1] : e[0], b = e[1] > e[2] ? e[1] : e[2];
 
