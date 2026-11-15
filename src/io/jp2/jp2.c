@@ -301,6 +301,15 @@ enum { X_THREADS = 16 }; /* a decode's, the caller's among them */
 #ifndef X_POOL_MIN
 #  define X_POOL_MIN (1u << 17)
 #endif
+/* or (a whole image at full size, its code-blocks most of the time) each
+   this many bytes of its codestream, an HT one's X_POOL_HT times as many
+   (its code-blocks that much faster a byte) */
+#ifndef X_POOL_BYTES
+#  define X_POOL_BYTES (16u << 10)
+#endif
+#ifndef X_POOL_HT
+#  define X_POOL_HT 8u
+#endif
 
 struct jpx;
 typedef bool (*xjob_fn)(struct jpx *j, xscratch_t *s, void *ctx, uint32_t item);
@@ -3654,6 +3663,12 @@ static void
 pool_start(jpx_t *j) {
   uint64_t each = (uint64_t)(j->x1 - j->x0) * (j->y1 - j->y0) / X_POOL_MIN;
   uint32_t cpus, n;
+
+  if (!j->region && !j->reduce) {
+    uint64_t by = j->cs_len / ((j->cod.cc[0].style & CB_HT) ? (uint64_t)X_POOL_BYTES * X_POOL_HT : X_POOL_BYTES);
+
+    each = by > each ? by : each;
+  }
 
   if (j->runner.run) {
     if (j->runner.workers >= 2u && j->runner.workers <= X_THREADS && each && (j->pool = im_pool_wrap(&j->runner))) {
