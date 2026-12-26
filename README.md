@@ -18,7 +18,7 @@ TODO
       upsampling and colour; JPEG 2000's wavelet and colour), on the GPU for big images; the Huffman and MQ
       decoding stays on the CPU's threads
 - [x] Cocoa and Win32 helpers
-- [x] From memory (`im_load_mem`, `im_info_mem`: JPEG, JPEG-LS, JPEG 2000, JBIG2; raw CCITT fax), with options: threads,
+- [x] From memory (`im_load_mem`, `im_info_mem`: PNG with `IM_PNG_MEMORY=ON`, JPEG, JPEG-LS, JPEG 2000, JBIG2; raw CCITT fax), with options: threads,
       a JPEG's colour transform said by its container, CMYK as stored, RGB padded to RGB0, a palette's
       indexes, 8 bits by OpenJPEG's rounding, the opacity apart (or not decoded), decoded ½, ¼ or ⅛ the
       size, a region alone (`im_option_region`), a memory limit (`im_option_memory`: `IM_ENOMEM` before

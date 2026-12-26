@@ -17,6 +17,9 @@ target_compile_definitions(${TEST_MAIN} PRIVATE
   IM_TEST_TMP="${CMAKE_CURRENT_BINARY_DIR}"
   )
 
+if(IM_PNG_MEMORY)
+  target_compile_definitions(${TEST_MAIN} PRIVATE IM_PNG_MEMORY=1)
+endif()
 target_link_libraries(${TEST_MAIN} PRIVATE ${PROJECT_NAME})
 
 # a codec-only build has no im_load: the tests read files themselves

@@ -110,6 +110,60 @@ ycc_rgb(int y, int cb, int cr, uint8_t *o) {
   o[2] = (uint8_t)(b < 0 ? 0 : b > 255 ? 255 : b);
 }
 
+#ifdef IM_PNG_MEMORY
+static bool
+png_rows(void) {
+  static const uint8_t png[] = {
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
+    0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x02,
+    0x08, 0x06, 0x00, 0x00, 0x00, 0x72, 0xb6, 0x0d, 0x24, 0x00, 0x00, 0x00,
+    0x03, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xaa, 0x67, 0x82, 0xbe,
+    0x00, 0x00, 0x00, 0x17, 0x49, 0x44, 0x41, 0x54, 0x61, 0x64, 0xfa, 0xcf,
+    0xcc, 0xca, 0xc8, 0xc8, 0xc2, 0xc4, 0xc4, 0xf4, 0x8f, 0x85, 0x99, 0x89,
+    0x99, 0x05, 0x00, 0x16, 0x7a, 0x02, 0x29, 0x4b, 0xb6, 0x17, 0xed, 0x00,
+    0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+  };
+  static const uint8_t expected[] = {
+    1, 2, 255, 3, 6, 3, 0, 7, 3, 4, 253, 7, 9, 5, 3, 11
+  };
+
+  uint8_t           rows[20] = {0};
+  ImInfo            info;
+  ImImage          *im = NULL;
+  im_option_dest_t  dest = im_option_dest(rows, 12u, sizeof(rows));
+  im_option_size_t  limit = im_option_memory(18u);
+  im_option_base_t *opts[] = {&dest.base, &limit.base, NULL};
+  size_t            len;
+  bool              match;
+
+  if (im_info_mem(&info, png, sizeof(png)) != IM_OK || info.width != 2u || info.height != 2u)
+    return false;
+
+  if (im_load_mem(&im, png, sizeof(png), opts, IM_OPEN_INTENT_READONLY) != IM_OK)
+    return false;
+
+  match = !im->data.data && im->format == IM_FORMAT_RGBA && im->row_pad_last == 4u
+          && !memcmp(rows, expected, 8u) && !memcmp(rows + 12u, expected + 8u, 8u);
+  im_free(im);
+  if (!match)
+    return false;
+
+  opts[0] = &limit.base;
+  opts[1] = NULL;
+  if (im_load_mem(&im, png, sizeof(png), opts, IM_OPEN_INTENT_READONLY) != IM_ENOMEM || im)
+    return false;
+
+  for (len = 0u; len < sizeof(png); len++) {
+    if (im_load_mem(&im, png, len, NULL, IM_OPEN_INTENT_READONLY) == IM_OK || im) {
+      im_free(im);
+      return false;
+    }
+  }
+
+  return true;
+}
+#endif
+
 TEST_IMPL(load_mem) {
   static const struct { const char *dir, *name; } files[] = {
     { "jpg", "420.jpg" }, { "jpg", "prog.jpg" }, { "jpg", "ll-p12.jpg" }, { "jpg", "cmyk.jpg" },
@@ -119,6 +173,10 @@ TEST_IMPL(load_mem) {
   static const uint8_t junk[16] = { 0x89, 'P', 'N', 'G', 13, 10, 26, 10 };
   ImImage *im = (ImImage *)(uintptr_t)1;
   size_t   i;
+
+#ifdef IM_PNG_MEMORY
+  ASSERT(png_rows());
+#endif
 
   for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
     ImImage *a = file(files[i].dir, files[i].name), *b = mem(files[i].dir, files[i].name, NULL, NULL);

@@ -292,7 +292,9 @@ IM_EXPORT
 ImResult
 im_info_mem(ImInfo * __restrict info, const void * __restrict data, size_t len);
 
-/* an image in memory: JPEG, JPEG-LS, JPEG 2000 (a JP2 file or a
+/* IM_PNG_MEMORY enables PNG (straight RGBA8, raw samples, no gamma
+   conversion). im_option_memory bounds the output and both scanlines.
+   an image in memory: JPEG, JPEG-LS, JPEG 2000 (a JP2 file or a
    codestream), JBIG2, JPEG XL (ImageIO's, on Apple's platforms).
    `data` is read, not kept: the image owns nothing of it. IM_EBADF where
    it isn't one of those or doesn't decode */

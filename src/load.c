@@ -25,6 +25,9 @@
 #include "common.h"
 #include "formats.h"
 #include "index.h"
+#if IM_PNG_MEMORY
+#  include "io/png/memory.h"
+#endif
 #if IM_WITH_JPG
 #  include "io/jpg/jpg.h"
 #endif
@@ -110,6 +113,10 @@ im_info_mem(ImInfo * __restrict info, const void * __restrict data, size_t len) 
   if (!info) return IM_EBADF;
   memset(info, 0, sizeof(*info));
   if (!p || len < 4u) return IM_EBADF;
+#if IM_PNG_MEMORY
+  if (len >= 8u && !memcmp(p, "\x89PNG\r\n\x1a\n", 8u))
+    return png_header_mem(info, p, len);
+#endif
 #if IM_WITH_JPG
   if (p[0] == 0xFFu && p[1] == 0xD8u) return jpg_info(p, len, info) ? (info->pages = 1u, IM_OK) : IM_EBADF;
 #endif
@@ -167,6 +174,10 @@ im_load_mem(ImImage         ** __restrict dest,
   if (len < 4u) return IM_EBADF;
 
   /* by its first bytes */
+#if IM_PNG_MEMORY
+  if (len >= 8u && !memcmp(p, "\x89PNG\r\n\x1a\n", 8u))
+    return png_dec_mem(dest, p, len, &conf);
+#endif
 #if IM_WITH_JPG
   if (p[0] == 0xFFu && p[1] == 0xD8u) return read_all(&conf, len, jpg_dec_mem(dest, p, len, &conf));
 #endif
