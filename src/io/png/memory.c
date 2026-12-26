@@ -232,7 +232,7 @@ png_dec_mem(ImImage **dest, const uint8_t *data, size_t len,
   r.depth    = info.bitsPerComponent;
   r.step     = (r.channels * r.depth + 7u) / 8u;
   r.pass     = data[28] ? 0u : 7u;
-  if (r.width > (UINT32_MAX - 7u) / (r.channels * r.depth)
+  if (r.width > UINT32_MAX / 4u || r.width > (UINT32_MAX - 7u) / (r.channels * r.depth)
       || SIZE_MAX / r.width / 4u < r.height)
     return IM_ENOMEM;
 
