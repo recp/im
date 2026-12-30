@@ -116,7 +116,8 @@ typedef enum ImFileFormatType {
   IM_FILEFORMATTYPE_J2K,  /* a bare JPEG 2000 codestream */
   IM_FILEFORMATTYPE_CCITT, /* raw CCITT fax: Group 3 or 4 (IM_OPTION_CCITT) */
   IM_FILEFORMATTYPE_JBIG2, /* JBIG2: a file, or a stream's embedded segments */
-  IM_FILEFORMATTYPE_JLS    /* JPEG-LS */
+  IM_FILEFORMATTYPE_JLS,   /* JPEG-LS */
+  IM_FILEFORMATTYPE_WEBP
 } ImFileFormatType;
 
 typedef enum ImColorSpace {
@@ -294,6 +295,8 @@ im_info_mem(ImInfo * __restrict info, const void * __restrict data, size_t len);
 
 /* IM_PNG_MEMORY enables PNG (straight RGBA8, raw samples, no gamma
    conversion). im_option_memory bounds the output and both scanlines.
+   IM_WEBP_MEMORY enables still WebP (straight RGBA8). The memory limit
+   covers the owned output. libwebp allocates codec scratch separately.
    an image in memory: JPEG, JPEG-LS, JPEG 2000 (a JP2 file or a
    codestream), JBIG2, JPEG XL (ImageIO's, on Apple's platforms).
    `data` is read, not kept: the image owns nothing of it. IM_EBADF where

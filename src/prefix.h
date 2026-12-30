@@ -103,6 +103,8 @@
 #  define thread_rwunlock       IM_PFX(thread_rwunlock)
 #  define thread_unlock         IM_PFX(thread_unlock)
 #  define thread_wrlock         IM_PFX(thread_wrlock)
+#  define webp_dec_mem          IM_PFX(webp_dec_mem)
+#  define webp_header_mem       IM_PFX(webp_header_mem)
 #endif
 
 #endif /* src_prefix_h */

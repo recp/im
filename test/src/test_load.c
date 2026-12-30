@@ -173,6 +173,57 @@ png_rows(void) {
 }
 #endif
 
+#ifdef IM_WEBP_MEMORY
+static bool
+webp_rows(void) {
+  static const uint8_t webp[] = {
+    0x52, 0x49, 0x46, 0x46, 0x22, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x4c, 0x15, 0x00, 0x00, 0x00, 0x2f, 0x00, 0x40, 0x00,
+    0x10, 0x07, 0xd0, 0x06, 0x85, 0x00, 0x02, 0xa0, 0xa0, 0x29, 0x70, 0x87,
+    0x62, 0x44, 0x44, 0xff, 0x03, 0x00,
+  };
+  static const uint8_t pixel[] = {3, 13, 192, 67};
+  uint8_t           rows[12] = {0};
+  ImInfo            info;
+  ImImage          *im = NULL;
+  im_option_dest_t  dest = im_option_dest(rows, 8u, sizeof(rows));
+  im_option_size_t  limit = im_option_memory(7u);
+  im_option_base_t *opts[] = {&dest.base, NULL};
+  bool              match;
+
+  if (im_info_mem(&info, webp, sizeof(webp)) != IM_OK || !info.opacity
+      || info.fileFormatType != IM_FILEFORMATTYPE_WEBP || info.width != 1u || info.height != 2u)
+    return false;
+
+  if (im_load_mem(&im, webp, sizeof(webp), opts, IM_OPEN_INTENT_READONLY) != IM_OK)
+    return false;
+
+  match = !im->data.data && im->format == IM_FORMAT_RGBA && im->row_pad_last == 4u
+          && im->len == sizeof(rows) && !memcmp(rows, pixel, 4u) && !memcmp(rows + 8u, pixel, 4u);
+  im_free(im);
+  if (!match)
+    return false;
+
+  dest.size--;
+  if (im_load_mem(&im, webp, sizeof(webp), opts, IM_OPEN_INTENT_READONLY) != IM_EBADF || im)
+    return false;
+
+  opts[0] = &limit.base;
+  if (im_load_mem(&im, webp, sizeof(webp), opts, IM_OPEN_INTENT_READONLY) != IM_ENOMEM || im)
+    return false;
+
+  if (im_load_mem(&im, webp, sizeof(webp) - 1u, NULL, IM_OPEN_INTENT_READONLY) != IM_EBADF || im)
+    return false;
+
+  if (im_load_mem(&im, webp, sizeof(webp), NULL, IM_OPEN_INTENT_READONLY) != IM_OK)
+    return false;
+
+  match = im->data.data && im->len == 8u && !memcmp(im->data.data, pixel, 4u);
+  im_free(im);
+  return match;
+}
+#endif
+
 TEST_IMPL(load_mem) {
   static const struct { const char *dir, *name; } files[] = {
     { "jpg", "420.jpg" }, { "jpg", "prog.jpg" }, { "jpg", "ll-p12.jpg" }, { "jpg", "cmyk.jpg" },
@@ -185,6 +236,9 @@ TEST_IMPL(load_mem) {
 
 #ifdef IM_PNG_MEMORY
   ASSERT(png_rows());
+#endif
+#ifdef IM_WEBP_MEMORY
+  ASSERT(webp_rows());
 #endif
 
   for (i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
