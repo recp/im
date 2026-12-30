@@ -133,7 +133,7 @@ TODO
   - [ ] RLE
 - [ ] HDR
 - [ ] EXR
-- [ ] WebP
+- [x] Still WebP from memory (optional libwebp)
 - [ ] AVIF
 - [ ] HEIF, HEIC, HEVC
   - [x] Apple platform
